@@ -1,3 +1,12 @@
+function createTask(title, completed = false) {
+    return {
+        id: crypto.randomUUID(),
+        title: title.trim(),
+        completed: Boolean(completed),
+        createdAt: new Date().toISOString()
+    };
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const taskInput = document.getElementById('task-input');
     const addTaskBtn = document.getElementById('add-task-btn');
