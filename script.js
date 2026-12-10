@@ -17,47 +17,83 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const STORAGE_KEY = 'tasks';
     let tasks = [];
+    let storageReady = true;
 
     // 1. 儲存任務
     function saveTasks() {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        if (!storageReady) {
+            alert('儲存資料異常，請先備份原始資料。');
+            return false;
+        }
+
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+            return true;
+        } catch (error) {
+            console.error('儲存失敗：', error);
+            alert('任務儲存失敗，請檢查瀏覽器儲存空間。');
+            return false;
+        }
     }
 
     // 2. 載入任務，並相容舊版資料
     function loadTasks() {
+        storageReady = false;
+        const rawData = localStorage.getItem(STORAGE_KEY);
+
+    // 第一次使用，沒有儲存資料
+        if (rawData === null) {
+            tasks = [];
+            renderTasks();
+            storageReady = true;
+            return;
+        }
+
         let savedTasks;
 
         try {
-            savedTasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+            savedTasks = JSON.parse(rawData);
         } catch (error) {
-            console.error('無法讀取任務資料：', error);
-            savedTasks = [];
+            console.error('任務資料格式錯誤：', error);
+            alert('無法讀取已儲存的任務，原始資料已保留。');
+            return;
         }
 
         if (!Array.isArray(savedTasks)) {
-            savedTasks = [];
+            console.error('任務資料不是陣列');
+            alert('任務資料格式不正確，原始資料已保留。');
+            return;
         }
 
-        tasks = savedTasks
-            .filter(task => task && typeof task === 'object')
-            .map(task => {
-                const title = task.title ?? task.text;
+        const validTasks = [];
 
-                if (typeof title !== 'string' || !title.trim()) {
-                    return null;
-                }
+        for (const task of savedTasks) {
+            if (!task || typeof task !== 'object') {
+                alert('部分任務資料格式錯誤，原始資料已保留。');
+                return;
+            }
 
-                return {
-                    id: typeof task.id === 'string' && task.id
-                        ? task.id
-                        : crypto.randomUUID(),
-                    title: title.trim(),
-                    completed: task.completed === true,
-                    createdAt: task.createdAt || new Date().toISOString()
-                };
-            })
-            .filter(Boolean);
+            const title = task.title ?? task.text;
 
+            if (typeof title !== 'string' || !title.trim()) {
+                alert('部分任務缺少有效名稱，原始資料已保留。');
+                return;
+            }
+
+            validTasks.push({
+                id: typeof task.id === 'string' && task.id
+                    ? task.id
+                    : crypto.randomUUID(),
+                title: title.trim(),
+                completed: task.completed === true,
+                createdAt: typeof task.createdAt === 'string'
+                    ? task.createdAt
+                    : new Date().toISOString()
+            });
+        }
+
+        tasks = validTasks;
+        storageReady = true;
         renderTasks();
     }
 
@@ -81,6 +117,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // 4. 根據 tasks 陣列重新建立畫面
     function renderTasks(celebrate = false) {
         taskList.replaceChildren();
+
+        if (tasks.length === 0) {
+            const emptyMessage = document.createElement('li');
+            emptyMessage.className = 'empty-message';
+            emptyMessage.textContent = '目前沒有任務，新增一項今日計畫吧！';
+            taskList.appendChild(emptyMessage);
+        }
 
         tasks.forEach(task => {
             const li = document.createElement('li');
