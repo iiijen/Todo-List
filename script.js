@@ -1,11 +1,30 @@
-function createTask(title, completed = false) {
+function createTask({
+    title,
+    description = "",
+    category = "Personal",
+    priority = "Medium",
+    dueDate,
+    completed = false
+}) {
     return {
         id: crypto.randomUUID(),
         title: title.trim(),
+        description: description.trim(),
+        category,
+        priority,
+        dueDate,
         completed: Boolean(completed),
         createdAt: new Date().toISOString()
     };
 }
+
+console.log(createTask({
+    title: "Finish English homework",
+    description: "Complete exercises 1–20",
+    category: "Study",
+    priority: "High",
+    dueDate: "2026-12-20"
+}));
 
 document.addEventListener('DOMContentLoaded', () => {
     
@@ -84,8 +103,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 id: typeof task.id === 'string' && task.id
                     ? task.id
                     : crypto.randomUUID(),
+
                 title: title.trim(),
+
+                description: typeof task.description === 'string'
+                    ? task.description
+                    : "",
+
+                category: ["Work", "Study", "Personal"].includes(task.category)
+                    ? task.category
+                    : "Personal",
+
+                priority: ["High", "Medium", "Low"].includes(task.priority)
+                    ? task.priority
+                    : "Medium",
+
+                dueDate: typeof task.dueDate === 'string' &&
+                        /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate)
+                    ? task.dueDate
+                    : "",
+
                 completed: task.completed === true,
+
                 createdAt: typeof task.createdAt === 'string'
                     ? task.createdAt
                     : new Date().toISOString()
@@ -222,7 +261,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const title = taskInput.value.trim();
         if (!title) return;
 
-        tasks.push(createTask(title));
+        tasks.push(createTask({
+            title,
+            dueDate: new Date().toLocaleDateString("en-CA")
+        }));
 
         saveTasks();
         renderTasks();
