@@ -18,6 +18,48 @@ function createTask({
     };
 }
 
+function getTodayDate() {
+    const now = new Date();
+
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+}
+
+function getTodayTasks(tasks) {
+    const today = getTodayDate();
+
+    return tasks.filter(task => {
+        return task.dueDate === today;
+    });
+}
+
+function getUpcomingTasks(tasks) {
+    const today = getTodayDate();
+
+    return tasks.filter(task => {
+        return task.dueDate > today;
+    });
+}
+
+
+const testTasks = [
+    { title: "Task A", dueDate: getTodayDate() },
+    { title: "Task B", dueDate: "2027-01-10" },
+    { title: "Task C", dueDate: getTodayDate() }
+];
+
+console.log(
+    "Upcoming Tasks:",
+    getUpcomingTasks(testTasks)
+);
+
+
+console.log("Today:", getTodayDate());
+console.log("Today's Tasks:", getTodayTasks(testTasks));
+
 console.log(createTask({
     title: "Finish English homework",
     description: "Complete exercises 1–20",
@@ -33,10 +75,367 @@ document.addEventListener('DOMContentLoaded', () => {
     const taskForm = document.querySelector('.input-area');
     const progressBar = document.getElementById('progress');
     const progressNumbers = document.getElementById('numbers');
+    const taskModal = document.getElementById("task-modal");
+    const openTaskModal = document.getElementById("open-task-modal");
+    const openTaskModalAll = document.getElementById("open-task-modal-all");
+    const closeTaskModal = document.getElementById("close-task-modal");
+    const cancelTaskModal = document.getElementById("cancel-task-modal");
+    const newTaskForm = document.getElementById("new-task-form");
+    const todayCount = document.getElementById("today-count");
+    const completedCount = document.getElementById("completed-count");
+    const remainingCount = document.getElementById("remaining-count");
+    const todayTaskList = document.getElementById("today-task-list");
+    const upcomingTaskList = document.getElementById("upcoming-task-list");
+    const modalTitle = document.getElementById("task-modal-title");
+    const modalForm = document.getElementById("new-task-form");
+    const modalTitleInput = document.getElementById("new-task-title");
+    const modalDescriptionInput = document.getElementById("new-task-description");
+    const modalCategoryInput = document.getElementById("new-task-category");
+    const modalPriorityInput = document.getElementById("new-task-priority");
+    const modalDueDateInput = document.getElementById("new-task-due-date");
+    const taskSubmitButton = document.getElementById("task-submit-button");
+    const deleteTaskModal = document.getElementById("delete-task-modal");
+    const cancelDeleteTask = document.getElementById("cancel-delete-task");
+    const confirmDeleteTask = document.getElementById("confirm-delete-task");
+    const dashboardPage = document.getElementById("dashboard-page");
+    const allTasksPage = document.getElementById("all-tasks-page");
+    const navDashboard = document.getElementById("nav-dashboard");
+    const navAllTasks = document.getElementById("nav-all-tasks");
+    const allTasksList = document.getElementById("all-tasks-list");
+    const filterButtons = document.querySelectorAll(".filter-btn");
+    const allTasksEmpty = document.getElementById("all-tasks-empty");
+    const emptyStateTitle = document.getElementById("empty-state-title");
+    const emptyStateDescription = document.getElementById("empty-state-description");
+    const emptyStateAction = document.getElementById("empty-state-action");
+    let currentFilter = "all";
+
+    const taskSearchInput = document.getElementById("task-search-input");
+    const taskSortSelect = document.getElementById("task-sort-select");
+    let searchKeyword = "";
+
+    let deletingTaskId = null;
 
     const STORAGE_KEY = 'tasks';
     let tasks = [];
     let storageReady = true;
+    let editingTaskId = null;
+
+    const toast = document.getElementById("toast");
+
+    let toastTimer;
+    function showToast(message) {
+    clearTimeout(toastTimer);
+
+    toast.textContent = message;
+    toast.classList.add("show");
+
+    toastTimer = setTimeout(() => {
+        toast.classList.remove("show");
+    }, 3000);
+    }
+
+    filterButtons.forEach(button => {
+    button.addEventListener("click", () => {
+        currentFilter = button.dataset.filter;
+
+        filterButtons.forEach(btn => {
+        btn.classList.toggle("active", btn === button);
+        });
+
+        renderAllTasks();
+    });
+    });
+
+    taskSearchInput.addEventListener("input", () => {
+    searchKeyword = taskSearchInput.value.trim().toLowerCase();
+
+    renderAllTasks();
+    });
+
+    taskSortSelect.addEventListener("change", () => {
+        renderAllTasks();
+    });
+
+    navDashboard.addEventListener("click", () => {
+        dashboardPage.hidden = false;
+        allTasksPage.hidden = true;
+
+        navDashboard.classList.add("active");
+        navAllTasks.classList.remove("active");
+    });
+
+    navAllTasks.addEventListener("click", () => {
+        dashboardPage.hidden = true;
+        allTasksPage.hidden = false;
+
+        navDashboard.classList.remove("active");
+        navAllTasks.classList.add("active");
+    });
+
+    closeTaskModal.addEventListener("click", () => {
+        taskModal.close();
+    });
+
+    cancelTaskModal.addEventListener("click", () => {
+        taskModal.close();
+    });
+
+
+    cancelDeleteTask.addEventListener("click", () => {
+        deleteTaskModal.close();
+    });
+
+    deleteTaskModal.addEventListener("close", () => {
+        deletingTaskId = null;
+    });
+
+    confirmDeleteTask.addEventListener("click", () => {
+        if (deletingTaskId === null) return;
+
+        tasks = tasks.filter(task => task.id !== deletingTaskId);
+
+        saveTasks();
+        renderTasks();
+        showToast("Task deleted successfully");
+
+        deleteTaskModal.close();
+    });
+
+
+
+    function openCreateTaskModal() {
+        editingTaskId = null;
+
+        modalForm.reset();
+
+        modalTitle.textContent = "New Task";
+        taskSubmitButton.textContent = "Create Task";
+
+        taskModal.showModal();
+    }
+
+    openTaskModal.addEventListener("click", openCreateTaskModal);
+
+    openTaskModalAll.addEventListener("click", openCreateTaskModal);
+
+    function createDashboardTaskItem(task) {
+        const li = document.createElement("li");
+        li.className = "dashboard-task-item";
+
+        const checkbox = document.createElement("button");
+        checkbox.type = "button";
+        checkbox.className = "task-checkbox";
+        checkbox.textContent = task.completed ? "✓" : "";
+        checkbox.setAttribute(
+            "aria-label",
+            task.completed ? "Mark as incomplete" : "Mark as complete"
+        );
+
+        const content = document.createElement("div");
+        content.className = "task-content";
+
+        const title = document.createElement("strong");
+        title.textContent = task.title;
+
+        const details = document.createElement("span");
+        details.textContent =
+            `${task.category} · ${task.priority} priority`;
+
+        content.append(title, details);
+
+        const menuButton = document.createElement("button");
+        menuButton.type = "button";
+        menuButton.className = "task-menu-button";
+        menuButton.textContent = "⋯";
+        menuButton.setAttribute("aria-label", "Task options");
+
+        const menuWrapper = document.createElement("div");
+        menuWrapper.className = "task-menu-wrapper";
+
+        const menu = document.createElement("div");
+        menu.className = "task-dropdown";
+        menu.hidden = true;
+
+        const editButton = document.createElement("button");
+        editButton.type = "button";
+        editButton.textContent = "Edit Task";
+
+        editButton.addEventListener("click", () => {
+            menu.hidden = true;
+            menuButton.setAttribute("aria-expanded", "false");
+
+            openEditTaskModal(task);
+        });
+
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.textContent = "Delete Task";
+
+        deleteButton.addEventListener("click", () => {
+            deletingTaskId = task.id;
+
+            menu.hidden = true;
+            menuButton.setAttribute("aria-expanded", "false");
+
+            deleteTaskModal.showModal();
+        });
+
+        menu.append(editButton, deleteButton);
+        menuWrapper.append(menuButton, menu);
+
+        li.append(checkbox, content, menuWrapper);
+
+        menuButton.setAttribute("aria-expanded", "false");
+
+        menuButton.addEventListener("click", () => {
+            const shouldOpen = menu.hidden;
+
+            document.querySelectorAll(".task-dropdown").forEach(dropdown => {
+                dropdown.hidden = true;
+            });
+
+            document.querySelectorAll(".task-menu-button").forEach(button => {
+                button.setAttribute("aria-expanded", "false");
+            });
+
+            menu.hidden = !shouldOpen;
+            menuButton.setAttribute("aria-expanded", String(shouldOpen));
+        });
+
+        if (task.completed) {
+            li.classList.add("completed");
+        }
+
+        checkbox.addEventListener("click", () => {
+            task.completed = !task.completed;
+            saveTasks();
+            renderTasks();
+        });
+
+        return li;
+    }
+
+    function sortTasks(taskList, sortOrder) {
+    const sortedTasks = [...taskList];
+
+    sortedTasks.sort((a, b) => {
+        if (sortOrder === "dueDateDesc") {
+        return b.dueDate.localeCompare(a.dueDate);
+        }
+
+        return a.dueDate.localeCompare(b.dueDate);
+    });
+
+    return sortedTasks;
+    }
+
+    function renderEmptyState(taskList) {
+    if (taskList.length > 0) {
+        allTasksEmpty.hidden = true;
+        return;
+    }
+
+    allTasksEmpty.hidden = false;
+
+    const searchKeyword = taskSearchInput.value.trim();
+
+    if (tasks.length === 0) {
+        emptyStateTitle.textContent = "No tasks yet";
+        emptyStateDescription.textContent =
+        "Start organizing your day by creating your first task.";
+        emptyStateAction.textContent = "Create Your First Task";
+
+    } else if (searchKeyword) {
+        emptyStateTitle.textContent = "No search results";
+        emptyStateDescription.textContent =
+        "Try searching with a different keyword.";
+        emptyStateAction.textContent = "Clear Search";
+
+    } else if (currentFilter === "completed") {
+        emptyStateTitle.textContent = "No completed tasks yet";
+        emptyStateDescription.textContent =
+        "Complete a task to see it here.";
+        emptyStateAction.textContent = "View All Tasks";
+
+    } else if (currentFilter === "active") {
+        emptyStateTitle.textContent = "No active tasks";
+        emptyStateDescription.textContent =
+        "All your tasks are completed.";
+        emptyStateAction.textContent = "View All Tasks";
+
+    } else {
+        allTasksEmpty.hidden = true;
+    }
+    }
+
+    function renderAllTasks() {
+        allTasksList.replaceChildren();
+
+        const filteredTasks = tasks.filter(task => {
+            // 第一關：狀態篩選
+            if (currentFilter === "active" && task.completed) {
+            return false;
+            }
+
+            if (currentFilter === "completed" && !task.completed) {
+            return false;
+            }
+
+            // 第二關：關鍵字搜尋
+            const title = (task.title ?? "").toLowerCase();
+            const description = (task.description ?? "").toLowerCase();
+
+            const matchesSearch =
+            title.includes(searchKeyword) ||
+            description.includes(searchKeyword);
+
+            return matchesSearch;
+        });
+
+        const sortedTasks = sortTasks(
+            filteredTasks,
+            taskSortSelect.value
+        );
+
+        renderEmptyState(sortedTasks);
+
+        sortedTasks.forEach(task => {
+            const taskItem = createDashboardTaskItem(task);
+            allTasksList.append(taskItem);
+        });
+    }
+
+    function openEditTaskModal(task) {
+        editingTaskId = task.id;
+
+        modalTitle.textContent = "Edit Task";
+        taskSubmitButton.textContent = "Save Changes";
+
+        modalTitleInput.value = task.title;
+        modalDescriptionInput.value = task.description ?? "";
+        modalCategoryInput.value = task.category;
+        modalPriorityInput.value = task.priority;
+        modalDueDateInput.value = task.dueDate;
+
+        taskModal.showModal();
+    }
+
+
+    function renderDashboardTasks() {
+        const todayTasks = getTodayTasks(tasks);
+        const upcomingTasks = getUpcomingTasks(tasks);
+
+        todayTaskList.replaceChildren();
+        upcomingTaskList.replaceChildren();
+
+        todayTasks.forEach(task => {
+            todayTaskList.append(createDashboardTaskItem(task));
+        });
+
+        upcomingTasks.forEach(task => {
+            upcomingTaskList.append(createDashboardTaskItem(task));
+        });
+    }
 
     // 1. 儲存任務
     function saveTasks() {
@@ -252,6 +651,25 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         updateProgress(celebrate);
+        renderDashboardStats();
+        renderDashboardTasks();
+        renderAllTasks();
+    }
+
+    function renderDashboardStats() {
+        const todayTasks = getTodayTasks(tasks);
+
+        const completedTasks = tasks.filter(task => {
+            return task.completed;
+        });
+
+        const remainingTasks = tasks.filter(task => {
+            return !task.completed;
+        });
+
+        todayCount.textContent = String(todayTasks.length).padStart(2, "0");
+        completedCount.textContent = String(completedTasks.length).padStart(2, "0");
+        remainingCount.textContent = String(remainingTasks.length).padStart(2, "0");
     }
 
     // 5. 新增任務
@@ -271,6 +689,52 @@ document.addEventListener('DOMContentLoaded', () => {
 
         taskInput.value = '';
         taskInput.focus();
+    });
+
+    newTaskForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+
+        const title = modalTitleInput.value.trim();
+        const description = modalDescriptionInput.value.trim();
+        const category = modalCategoryInput.value;
+        const priority = modalPriorityInput.value;
+        const dueDate = modalDueDateInput.value;
+
+        if (!title || !dueDate) return;
+
+        if (editingTaskId === null) {
+            // Create Mode：新增任務
+            tasks.push(createTask({
+                title,
+                description,
+                category,
+                priority,
+                dueDate
+            }));
+            showToast("Task created successfully");
+        } else {
+            // Edit Mode：修改原本的任務
+            const task = tasks.find(task => task.id === editingTaskId);
+
+            if (!task) {
+                alert("Task not found.");
+                return;
+            }
+
+            task.title = title;
+            task.description = description;
+            task.category = category;
+            task.priority = priority;
+            task.dueDate = dueDate;
+            showToast("Task updated successfully");
+        }
+
+        saveTasks();
+        renderTasks();
+
+        taskModal.close();
+        modalForm.reset();
+        editingTaskId = null;
     });
 
     // 6. 網頁載入時讀取資料
